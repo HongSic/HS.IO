@@ -10,7 +10,7 @@ namespace HS.IO.Disk
         public override bool CanRead => true;
         public override bool CanWrite => true;
         public override bool CanAppend => true;
-        public override bool CanChangeTimsstamp => true;
+        public override bool CanChangeTimestamp => true;
 
         public DiskIOAdapter() { }
 
@@ -20,19 +20,17 @@ namespace HS.IO.Disk
             else if (File.Exists(Path)) return IOItemKind.File;
             else return IOItemKind.None;
         }
-        public override long GetSize(string Path) => new FileInfo(Path).Length;
-        public override DateTime? GetModifyTime(string Path) => new FileInfo(Path).LastWriteTime;
-        public override DateTime? GetCreateTime(string Path) => new FileInfo(Path).CreationTime;
+        public override long GetSize(string Path) => File.Exists(Path) ? new FileInfo(Path).Length : -1;
 
         public override bool ExistDirectory(string Path) => Directory.Exists(Path);
         public override void CreateDirectory(string Path) => Directory.CreateDirectory(Path);
         public override void DeleteDirectory(string Path) => Directory.Delete(Path);
 
-        public override void Create(string Path) => File.Create(Path);
+        public override void Create(string Path) { using (File.Create(Path)) { } }
         public override void Append(string Path, Stream Data)
         {
-            using (var stream = new FileStream(Path, FileMode.Append, FileAccess.ReadWrite, FileShare.Read))
-                stream.CopyTo(Data);
+            using (var stream = new FileStream(Path, FileMode.Append, FileAccess.Write, FileShare.Read))
+                Data.CopyTo(stream);
         }
 
         public override void Delete(string Path)
@@ -41,18 +39,22 @@ namespace HS.IO.Disk
             if (kind == IOItemKind.Directory) Directory.Delete(Path, true);
             else File.Delete(Path);
         }
-        public override bool Exist(string Path) => File.Exists(Path);
+        public override bool Exist(string Path) => File.Exists(Path) || Directory.Exists(Path);
 
-        public override IOItemInfo GetInfo(string Path) => new DiskIOItemInfo(Path);
+        /// <summary>없는 경로면 null.</summary>
+        public override IOItemInfo GetInfo(string Path) => Exist(Path) ? new DiskIOItemInfo(Path) : null;
 
         public override Stream Open(string Path) => new FileStream(Path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
         public override Stream OpenRead(string Path) => new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        public override Stream OpenWrite(string Path) => new FileStream(Path, FileMode.Open, FileAccess.Write, FileShare.Read);
+        public override Stream OpenWrite(string Path) => new FileStream(Path, FileMode.Create, FileAccess.Write, FileShare.Read);
+
+        public override void Copy(string OriginalPath, string DestinationPath) => File.Copy(OriginalPath, DestinationPath, true);
 
         public override void Move(string OriginalPath, string DestinationPath)
         {
-            if(File.Exists(OriginalPath)) File.Move(OriginalPath, DestinationPath);
-            else if(Directory.Exists(OriginalPath)) Directory.Move(OriginalPath, DestinationPath);
+            if (File.Exists(OriginalPath)) File.Move(OriginalPath, DestinationPath);
+            else if (Directory.Exists(OriginalPath)) Directory.Move(OriginalPath, DestinationPath);
+            else throw new FileNotFoundException("Path not found.", OriginalPath);
         }
 
         public override void SetTimestamp(string Path, DateTime Timestamp, IOItemKind Kind = IOItemKind.None)
@@ -69,18 +71,26 @@ namespace HS.IO.Disk
 
         public override List<string> GetItems(string Path, ItemType Type, string Extension = null)
         {
-            if (Type == ItemType.File) return new List<string>(Directory.GetFiles(Path, Extension));
-            else if(Type == ItemType.Directory) return new List<string>(Directory.GetDirectories(Path, Extension));
+            string pattern = ToPattern(Extension);
+            if (Type == ItemType.File) return new List<string>(Directory.GetFiles(Path, pattern));
+            else if (Type == ItemType.Directory) return new List<string>(Directory.GetDirectories(Path, pattern));
             else
             {
-                Extension = Extension ?? "";
-                var files = Directory.GetFiles(Path, Extension);
-                var dirs = Directory.GetDirectories(Path, Extension);
+                var dirs = Directory.GetDirectories(Path, pattern);
+                var files = Directory.GetFiles(Path, pattern);
                 var all = new List<string>(files.Length + dirs.Length);
-                all.AddRange(files);
                 all.AddRange(dirs);
+                all.AddRange(files);
                 return all;
             }
+        }
+
+        /// <summary>확장자 (".foo" / "foo") 또는 와일드카드 ("*.foo") → 검색 패턴. null / 빈 값이면 모두.</summary>
+        static string ToPattern(string Extension)
+        {
+            if (string.IsNullOrEmpty(Extension)) return "*";
+            if (Extension.IndexOf('*') >= 0 || Extension.IndexOf('?') >= 0) return Extension;
+            return Extension[0] == '.' ? "*" + Extension : "*." + Extension;
         }
 
         public override void Dispose() { }

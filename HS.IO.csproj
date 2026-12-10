@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>netstandard2.0</TargetFramework>
-    <LangVersion>6</LangVersion>
+    <TargetFrameworks>netstandard2.0;net20</TargetFrameworks>
+    <LangVersion>7.3</LangVersion>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageProjectUrl>https://github.com/HongSic/HS.IO.git</PackageProjectUrl>
     <Title>HS.IO</Title>
@@ -12,6 +12,11 @@
     <Copyright>HSKernel</Copyright>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
   </PropertyGroup>
+
+  <!-- .NET Framework 2.0: Task / async / LINQ 가 없어서 비동기 멤버는 빠진다 (#if !NET20) -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net20'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\HS.Utils\HS.Utils.csproj" />
